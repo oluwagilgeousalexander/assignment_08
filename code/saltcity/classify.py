@@ -28,7 +28,7 @@ they are easy to find and change.
 import numpy as np
 import pandas as pd
 
-from .settings import (  # noqa: F401  (OTHER: the baseline never uses it — yet)
+from .settings import (
     DURING_WORK,
     NEAR_HOME,
     ON_THE_WAY_HOME,
@@ -39,9 +39,9 @@ from .settings import (  # noqa: F401  (OTHER: the baseline never uses it — ye
 WORK_STARTS_BY = 10.0     # hour: weekday visits before this are the commute in
 WORK_ENDS_BY = 15.5       # hour: weekday visits before this are during work
 EVENING_ENDS_BY = 19.5    # hour: weekday visits before this are the commute home
-NEAR_HOME_KM = 1.0        # km: a shop this close to home is a near-home visit
-NEAR_WORK_KM = 1.0        # km: a shop this close to work is a work-area visit
-ROUTE_DETOUR_KM = 1.5     # km: a shop adding no more than this is on the commute
+NEAR_HOME_KM = 2.0        # km: a shop this close to home is a near-home visit
+NEAR_WORK_KM = 1.5        # km: a shop this close to work is a work-area visit
+ROUTE_DETOUR_KM = 3.0     # km: a shop adding no more than this is on the commute
 
 
 def classify_visits(visits: pd.DataFrame) -> pd.DataFrame:
@@ -50,8 +50,11 @@ def classify_visits(visits: pd.DataFrame) -> pd.DataFrame:
 
     A new DataFrame, same rows in the same order; `visits` is not changed.
 
-    The baseline: `np.select` checks the conditions in order and gives each row
-    the reason of the first one that is true, or the default. Improve it.
+    `np.select` checks the conditions in order and gives each row the reason of
+    the first one that is true, or the default. The order matters: a visit that no
+    place explains is "other"; a weekday midday stop near work is "during work";
+    a stop near home is "near home"; a weekday stop on the commute (or near work)
+    is the trip to work in the morning or the trip home in the evening.
     """
     result = visits.copy()
     weekday = result["weekday"]

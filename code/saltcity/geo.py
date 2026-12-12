@@ -59,6 +59,9 @@ def points_in_zips(frame: pd.DataFrame, lat: str, lon: str,
                               crs=LATLON_CRS)
     result = gpd.sjoin(points, zips[["zip", "geometry"]],
                        how="left", predicate="within")
+    # A point on the border of (or inside two overlapping) ZIPs matches twice; keep
+    # the first match so every row of `frame` gets at most one ZIP.
+    result = result[~result.index.duplicated(keep="first")]
     return result["zip"].reindex(frame.index)
 
 
