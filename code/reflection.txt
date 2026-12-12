@@ -1,12 +1,25 @@
-Write your reflection here.
+Reflection: where should Salt City Coffee open shop #4?
 
-See reflection.md for what makes a good reflection — be specific, use the
-terminology from this assignment (heatmap, violin plot, interactive chart, hover,
-Folium marker, popup, choropleth, GeoJSON, polygon, spatial join,
-point-in-polygon, coordinate reference system, projection, centroid, haversine
-distance, feature engineering, rule-based classification, validation set,
-agreement, anchor, site score), and make it actionable.
+What I built and what it says
+I turned a year of loyalty-app orders (about 36,000) into a four-tab Streamlit dashboard. The recommendation is ZIP 13057, the Carrier Circle corridor, because it has the highest site score, which means the most anchored demand of any ZIP that is not already served by one of our shops, after halving ZIPs with a rival nearby.
 
-Two questions to answer along the way:
-- Why does the "where members live" map point to the wrong place?
-- What can't this data tell you? (Think about the members who live in Clay.)
+The pipeline has four stages. A spatial join (point-in-polygon, using the ZIP polygons from the GeoJSON file) puts each member's Home and Work point into a ZIP. Feature engineering then gives every order a haversine distance from home (d_home), a distance from work (d_work), a detour (d_home + d_work - the home-to-work distance), the hour of the day and a weekday flag. A rule-based classifier turns those features into one of five visit reasons. Finally each visit is anchored to a ZIP and the site score ranks the ZIPs.
+
+Why the "where members live" map points to the wrong place
+The choropleth of members_by_zip counts where people sleep, and the most members live in Clay (13041, 745 members). Clay is far from every shop, so on that map it looks like the obvious place for shop #4. But Clay members do not buy coffee in Clay. They buy on the way to work, during work and on the way home, and those visits happen where they work, near Carrier Circle and downtown. A home ZIP is the wrong unit for demand, because demand happens where people are when they buy. The fix is the anchor: a workday visit (on the way to work, during work, on the way home) is anchored to the member's work ZIP, a near-home visit to the home ZIP, and an "other" visit to no ZIP at all. Counting anchored visits per ZIP (demand_by_zip) moves the hot spot from Clay to the Carrier Circle corridor, and the site score then removes ZIPs we already serve (a shop within 2.5 km) and halves ZIPs with a rival within 2.5 km. The lesson is to map the thing you actually care about, which is where members are when they buy, and not the thing that is easy to count.
+
+How the classifier works and how I would check it
+Nobody told us the reasons, so the classifier is rules over the features, applied in this order with np.select: (1) a visit near neither home, work nor the commute is "other" (event, shopping, friend); (2) a weekday midday visit near work is "during work"; (3) a visit near home is "near home"; (4) a weekday visit on the commute, or near work, before 10 a.m. is "on the way to work"; (5) the same between 3:30 and 7:30 p.m. is "on the way home". Everything left is "other". The cut-offs are named constants at the top of classify.py (NEAR_HOME_KM, NEAR_WORK_KM, ROUTE_DETOUR_KM and the three hour limits), so each can be changed on its own. The baseline used only the clock; the biggest gains come from distance features, because the same 8 a.m. visit is a commute for someone with a long detour-free route and "near home" for someone one block away. Members with no saved Work get NaN for d_work and detour, so they can never be given a work reason.
+
+The validation set is the marketing survey held on the CENT portal. I only see agreement (correct / actual) overall and for each reason, and most_confused_with tells me which rule to fix. The bar is 85% overall and 60% for every reason. The cheap sanity check is the heatmap of reason_table: "on the way to work" should sit at 7-9 a.m. on weekdays and not at 2 p.m. If a reason is under 60%, I would change one cut-off at a time and re-score; sending the same predictions again is cached and free, so each change costs one daily check.
+
+What this data cannot tell you
+- The members who live in Clay. We only see people who joined the loyalty app and bought at one of our three shops. Clay residents who never made the trip are invisible, so we cannot say how many people in Clay would buy if there were a shop there. The data shows demand that already exists near our shops (survivorship bias), not demand a new shop would create. A shop in Clay might also pull away the commuters we now get downtown, which would cannibalize sales and add none.
+- Non-members and walk-in customers, foot traffic, rent, parking, lease terms and the rivals' sales or prices. The site score only counts distance to rivals.
+- Why a visit happened. The reasons are my rules' guess, checked on a sample of survey answers (about 1,000 visits), so some visits are mislabeled and the anchors, and therefore the site score, inherit those errors.
+- Exact addresses. Home and Work are the points the member saved in the app, rounded to about a city block, and they may be out of date or wrong. Centroids and straight-line haversine distances ignore roads, traffic and the real drive time. The ZIP polygons are also arbitrary units: a ZIP's centroid can sit far from where its people are, so a point near a border can fall in the wrong place for the score.
+
+What I would do next
+1. Pilot instead of committing: a pop-up or a short lease in 13057 and a loyalty-app survey of members whose work ZIP is 13057.
+2. Add drive-time distance and test whether the ranking holds at SERVED_KM and RIVAL_KM values other than 2.5 km (a sensitivity check on the site score).
+3. Ask Clay members directly (an in-app survey) whether they would use a shop near home, to measure the demand the data cannot show.
